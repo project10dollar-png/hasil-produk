@@ -1,0 +1,61 @@
+name: Publish Christmas postcard release
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-postcards.yml"
+      - "tools/converter/convert_assets.py"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install conversion libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2
+          python -m pip install --upgrade pip
+          python -m pip install Pillow CairoSVG reportlab
+      - name: Download original SVG collection
+        run: |
+          mkdir -p input/christmas-postcards
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://christmas-postcards-2026.the-todays.workers.dev/download.zip" \
+            --output /tmp/christmas-postcards-source.zip
+          unzip -o /tmp/christmas-postcards-source.zip -d input/christmas-postcards
+      - name: Convert artwork
+        run: |
+          python tools/converter/convert_assets.py \
+            --input input/christmas-postcards \
+            --output dist/christmas-postcards \
+            --width 1800 --height 1200 \
+            --page-width 6 --page-height 4 --quality 92
+      - name: Package complete collection
+        run: |
+          cd dist
+          zip -qr christmas-postcards-all-files.zip christmas-postcards
+      - name: Publish public GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: christmas-postcards-2026-v1.0.0
+          name: Christmas Postcards 2026 — JPG + PDF
+          body: |
+            Public download package for the 10 Christmas postcard designs.
+            Includes individual JPG files, a 10-page PDF, a JPG ZIP, a complete ZIP bundle, and a manifest.
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/christmas-postcards/collection.pdf
+            dist/christmas-postcards/jpg-files.zip
+            dist/christmas-postcards/jpg/*.jpg
+            dist/christmas-postcards/manifest.json
+            dist/christmas-postcards-all-files.zip
